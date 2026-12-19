@@ -117,13 +117,13 @@ with TemporaryDirectory(dir='build') as folder:
     assert (app/'catalog.json').read_bytes()==catalog
     site['/personal/catalog.json']=catalog
     print('Rejected path traversal, kept last valid catalog')
-    target=tmp/'switch'/entry['id']/(entry['id']+'.nro')
+    target=app/'games'/entry['id']/(entry['id']+'.nro')
     target.parent.mkdir()
     save=target.parent/'save.dat'
     save.write_bytes(b'save sentinel')
     assert 'installed=' + entry['version'] in run('install')
     assert target.read_bytes()==sample
-    assert 'LAUNCH switch/fixture/fixture.nro' in run('play')
+    assert 'LAUNCH switch/HouseNX/games/fixture/fixture.nro' in run('play')
     assert 'already installed' in run('install')
     run('controls')
     run('bindings')
@@ -154,4 +154,32 @@ with TemporaryDirectory(dir='build') as folder:
     http.server_close()
     assert 'LAUNCH' in run('play') and target.read_bytes()==sample
     print('Verified backup recovery and cached launch without a network')
+    other=app/'games'/'other.nro'
+    other.write_bytes(sample)
+    assert 'other installed=0.1.2' in run('endpoint')
+    legacy=tmp/'switch'/entry['id']
+    legacy.mkdir()
+    legacy_nro=legacy/target.name
+    legacy_nro.write_bytes(old)
+    legacy_save=legacy/'save.dat'
+    legacy_save.write_bytes(b'old save')
+    assert 'installed=0.1.2' in run('play') and legacy_nro.read_bytes()==old
+    assert save.read_bytes()==b'save sentinel'
+    target.parent.rename(tmp/'previous')
+    assert 'LAUNCH switch/HouseNX/games/fixture/fixture.nro' in run('play')
+    assert target.read_bytes()==old and not legacy_nro.exists()
+    assert legacy_save.read_bytes()==b'old save'
+    (app/'catalog.json').unlink()
+    assert 'fixture installed=0.0.1' in run('endpoint')
+    target.unlink()
+    assert 'LAUNCH switch/HouseNX/games/other.nro' in run('play')
+    (app/'games'/'broken.nro').write_bytes(b'invalid')
+    (app/'games'/'housenx.nro').write_bytes(sample)
+    (app/'games'/'other').mkdir()
+    (app/'games'/'other/other.nro').write_bytes(old)
+    result=run('play')
+    assert 'LAUNCH switch/HouseNX/games/other/other.nro' in result
+    assert result.count('other installed=')==1 and 'broken installed=' not in result
+    assert 'housenx installed=' not in result
+    print('Verified manual discovery, duplicate precedence, migration and old save preservation')
 print('HouseNX tests passed')

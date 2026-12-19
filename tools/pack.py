@@ -77,7 +77,7 @@ def pack(book=Path("server/games.json"), *, library_only=False):
     if library_only:
         for game in entries:
             slug=game['id']
-            files[f'switch/{slug}/{slug}.nro']=site[f"games/{slug}/{game['version']}.nro"]
+            files[f'switch/HouseNX/games/{slug}/{slug}.nro']=site[f"games/{slug}/{game['version']}.nro"]
         archive("HouseNX-Library.zip",files)
         return
     archive('HouseNX-VPS-private.zip',site)
@@ -91,7 +91,7 @@ def pack(book=Path("server/games.json"), *, library_only=False):
             game=entries[0]
             slug=game["id"]
             demo=sd.copy()
-            demo[f'switch/{slug}/{slug}.nro']=site[f"games/{slug}/{game['version']}.nro"]
+            demo[f'switch/HouseNX/games/{slug}/{slug}.nro']=site[f"games/{slug}/{game['version']}.nro"]
             archive(f"HouseNX-{slug.capitalize()}-SD-private.zip",demo)
 
 if __name__=="__main__":

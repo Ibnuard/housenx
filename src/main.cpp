@@ -44,7 +44,8 @@ int main() {
     bool sockets=serverBase[0] && R_SUCCEEDED(socketInitializeDefault());
     app.network=sockets && netStart();
     app.load();
-    bool touching=false;
+    // A or a touch selecting Back to Launcher may still be down on the first frame.
+    bool touching=false,waitForConfirmRelease=true;
     uint64_t lastPaint=0,repeat=0,pulseEnd=0,measureStart=0,nextClock=0;
     unsigned presented=0;
     int rate=-1,interval=0;
@@ -63,6 +64,11 @@ int main() {
         if (key==Idle && held>=Left && held<=Down && ms>=repeat) {key=held;repeat=ms+125;}
         HidTouchScreenState touch{};
         bool hit=hidGetTouchScreenStates(&touch,1) && touch.count;
+        if(waitForConfirmRelease) {
+            waitForConfirmRelease=hit || (padGetButtons(&pad)&HidNpadButton_A);
+            if(key==Select)key=Idle;
+            if(hit)touching=true;
+        }
         if(hit&&!touching)app.touch(touch.touches[0].x,touch.touches[0].y);
         else app.press(key);
         if(app.tab!=Home || app.mode!=Browse) pulseEnd=0;

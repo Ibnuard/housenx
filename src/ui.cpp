@@ -609,7 +609,7 @@ void render(const App &app,uint32_t *pixels) {
     else if(app.tab==Settings)settings(app);
     else if(!app.current()) {
         grid(640,265,24,mint);center(640,355,35,"Your library is empty",fg,true);
-        center(640,398,19,app.cfg.valid()?"Sync your catalog to get started.":"Copy your own HouseNX library to the SD card.",sub);
+        center(640,398,19,app.cfg.valid()?"Sync your catalog to get started.":"Add a GameHouse port to /switch/HouseNX/games/.",sub);
         primary(525,447,230,app.cfg.valid()?"Sync library":"Reload library");
     } else if(app.tab==Home)homePage(app);
     else library(app);
