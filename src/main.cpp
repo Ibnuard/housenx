@@ -137,17 +137,26 @@ int main(int argc,char**argv) {
     App app;app.clockText="18:42";
     initPaths();
     app.cfg.load();
-    readLibrary(app.games);
+    // Desktop-only commands exercise the download UI against a loopback fixture.
+    if(cmd=="sync" || cmd=="install" || cmd=="download" || cmd=="download-detail") {
+        if(const char *test=getenv("HN_TEST_BASE"))app.cfg.base=test;
+    }
+    readLibrary(app.cfg,app.games);
     int status=0;
     if(cmd=="endpoint") {
         std::cout<<app.cfg.base<<"/catalog.json"<<std::endl;
     } else if(cmd=="sync" || cmd=="install") {
-        // Only the desktop integration tests can replace the embedded URL.
-        if(const char *test=getenv("HN_TEST_BASE"))app.cfg.base=test;
         if(cmd=="install" && !app.current())return 3;
         app.sync(cmd=="install"?0:-1);
         app.poll();
         if(!app.job.ok)status=4;
+    } else if(cmd=="download" || cmd=="download-detail") {
+        if(!app.current() || app.current()->action(app.cfg)!=GameAction::Download)return 7;
+        if(cmd=="download-detail")app.press(Info);
+        app.press(Select);
+        if(app.mode!=Busy || app.finished || app.job.single!=0)return 8;
+        app.poll();
+        if(!app.job.ok || !app.current() || app.current()->action(app.cfg)!=GameAction::Play)status=4;
     } else if(cmd=="preview") {
         if(argc<3)return 3;
         string dest=argv[2];
@@ -318,7 +327,7 @@ int main(int argc,char**argv) {
         app.touch(780,45);if(app.tab==Settings)return 11;
     } else return 12;
     std::cout<<app.status<<"\n";
-    for(auto &g:app.games) std::cout<<g.id<<" installed="<<g.installed<<" update="<<g.update()<<"\n";
+    for(auto &g:app.games) std::cout<<g.id<<" installed="<<g.installed<<" update="<<g.update()<<" shown="<<g.displayVersion()<<"\n";
     netStop();
     return status;
 }

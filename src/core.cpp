@@ -115,6 +115,15 @@ static std::array<int,3> semver(const string &s) {
 bool Game::update() const {
     return !installed.empty() && !conflict() && semver(installed)<semver(version);
 }
+GameAction Game::action(const Config &cfg,bool detail) const {
+    if(conflict())return GameAction::Conflict;
+    // Metadata can outlive a deleted NRO. Only a catalog with a download
+    // source can offer an uninstalled game again.
+    bool downloadable=!digest.empty() && cfg.valid();
+    if(installed.empty())return downloadable?GameAction::Download:GameAction::Removed;
+    if(detail && downloadable && update())return GameAction::Update;
+    return GameAction::Play;
+}
 static bool validId(const string &id) {
     return !id.empty() && id!="housenx" && id.size()<=40 &&
            id.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789-_")==string::npos;
@@ -138,12 +147,16 @@ static string versionOf(const string &p,const string &title,Game *local=nullptr)
     fclose(f);
     if (!ok || !*name || !clean(name,60) || !strcmp(name,"HouseNX") ||
         (!title.empty() && title!=name) || strlen(version)>15 || semver(version)[0]<0) return "?";
-    if(local) {local->title=name;local->bytes=size_t(bytes);}
+    if(local) {
+        local->installedBytes=size_t(bytes);
+        if(title.empty()) {local->title=name;local->bytes=size_t(bytes);}
+    }
     return version;
 }
 void Game::inspect() {
     recover(path());
-    installed=versionOf(path(),title);
+    installedBytes=0;
+    installed=versionOf(path(),title,this);
     if (installed.empty() && exists(path())) installed="?";
 }
 static bool isHash(const string &h) {
@@ -190,7 +203,7 @@ bool parseCatalog(const string &s,vector<Game> &out) {
     out.swap(next);
     return true;
 }
-static void scanGames(vector<Game> &games) {
+static void scanGames(const Config &cfg,vector<Game> &games) {
     // Keep catalog order. Nested installs win over standalone files of the same ID.
     for(auto &g:games) {
         g.inspect();
@@ -199,6 +212,9 @@ static void scanGames(vector<Game> &games) {
             g.inspect();
         }
     }
+    games.erase(std::remove_if(games.begin(),games.end(),[&](const Game &g) {
+        return g.action(cfg)==GameAction::Removed;
+    }),games.end());
     auto dir=opendir(gamesDir.c_str());
     if(!dir)return;
     const size_t catalogCount=games.size();
@@ -222,7 +238,7 @@ static void scanGames(vector<Game> &games) {
         return a.title==b.title?a.id<b.id:a.title<b.title;
     });
 }
-void readLibrary(vector<Game> &games) {
+void readLibrary(const Config &cfg,vector<Game> &games) {
     vector<Game> next;
     parseCatalog(readText(home+"catalog.json"),next);
     // Move only a recognized legacy NRO. Older builds still read their old saves.
@@ -236,7 +252,7 @@ void readLibrary(vector<Game> &games) {
         if(mkdir(dest.c_str(),0777)==0 && std::rename(old.c_str(),g.path().c_str()))
             std::remove(dest.c_str());  // Only the empty directory we just created.
     }
-    scanGames(next);
+    scanGames(cfg,next);
     games.swap(next);
 }
 
@@ -358,7 +374,7 @@ bool refresh(const Config &cfg,vector<Game> &games,Transfer &task,string &messag
     }
     if (task.cancel) {message="Sync cancelled.";return false;}
     if (!commit(tmp,home+"catalog.json")) {message="Could not save catalog.";return false;}
-    scanGames(next);
+    scanGames(cfg,next);
     games.swap(next);
     message=missing?"Catalog synced. Some art is missing.":"Library synced.";
     return true;
@@ -368,7 +384,8 @@ bool install(const Config &cfg,Game &g,Transfer &task,string &message) {
     if (g.conflict()) {message="Another file uses this install path.";return false;}
     if (!g.installed.empty() && !g.update()) {message="Latest version already installed.";return true;}
     if(g.digest.empty()) {message="Copy the game back to the games folder.";return false;}
-    mkdir(g.directory().c_str(),0777);
+    mkdir(gamesDir.c_str(),0777);
+    if(!g.flat)mkdir(g.directory().c_str(),0777);
     string part=g.path()+"."+g.digest.substr(0,16)+".part";
     task.stage=3;
     if (!fetch(cfg,g.remote(),part,g.bytes,true,task,message)) return false;

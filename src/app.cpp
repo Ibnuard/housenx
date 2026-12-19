@@ -25,29 +25,34 @@ void App::load() {
     initPaths();
     cfg.load();
     if (!exists(home+"config.ini")) cfg.save();
-    readLibrary(games);
+    readLibrary(cfg,games);
     if (network && cfg.valid() && cfg.check) sync();
-
+}
+void App::reloadLocal() {
+    string id=current()?current()->id:"";
+    readLibrary(cfg,games);
+    clearArt();
+    index=0;
+    for(int i=0;i<int(games.size());++i)if(games[i].id==id)index=i;
+    focusLibrary=false;
+    if(tab==Mapping)readProfiles();
+    dirty=true;
 }
 void App::sync(int single) {
     if (mode==Busy) return;
     dirty=true;
     if (cfg.base.empty()) {
         mode=Browse;
-        string id=current()?current()->id:"";
-        vector<Game> local;
-        readLibrary(local);
-        games.swap(local);
-        clearArt();
-        index=0;
-        for(int i=0;i<int(games.size());++i)if(games[i].id==id)index=i;
-        focusLibrary=false;
-        status=single>=0?"Check the game file on your SD card.":
-            games.empty()?"No games found in /switch/HouseNX/games/.":"Library reloaded.";
+        reloadLocal();
+        status=games.empty()?"No games found in /switch/HouseNX/games/.":"Library reloaded.";
         return;
     }
     if(!cfg.valid()) {status="Invalid catalog address.";return;}
-    if (!network) {status="Network unavailable. Check Wi-Fi and restart.";return;}
+    if (!network) {
+        reloadLocal();
+        status="Network unavailable. Check Wi-Fi and restart.";
+        return;
+    }
     job.cfg=cfg;job.games=games;job.single=single;
     job.task.reset();job.complete=false;job.message.clear();
     if (!spawn(job)) {status="Cannot start the download task.";return;}
@@ -62,7 +67,8 @@ void App::poll() {
     job.games.clear();
     index=0;
     for(int i=0;i<int(games.size());++i) if(games[i].id==before) index=i;
-    if(job.single<0 && job.ok) clearArt();
+    if(!job.ok)reloadLocal();
+    else if(job.single<0)clearArt();
     mode=Browse;
     online=job.ok;
     status=job.message;
@@ -79,11 +85,18 @@ void App::setTab(int t) {
 void App::action() {
     if (!current()) {sync();return;}
     auto &g=games[index];
+    bool wasPresent=!g.installed.empty();
     g.inspect();
-    bool update=cfg.valid() && mode==Detail && g.update();
+    GameAction selected=g.action(cfg,mode==Detail);
     mode=Browse;dirty=true;
-    if (g.conflict()) {status="Conflicting NRO. Check the installation folder.";return;}
-    if (g.installed.empty() || update) {sync(index);return;}
+    if(selected==GameAction::Removed || (wasPresent && g.installed.empty())) {
+        // Never turn a Play press into an unexpected transfer if the SD changed.
+        reloadLocal();
+        status="Game removed.";
+        return;
+    }
+    if(selected==GameAction::Conflict) {status="Conflicting NRO. Check the installation folder.";return;}
+    if(selected==GameAction::Download || selected==GameAction::Update) {sync(index);return;}
     if (launch(g.path())) finished=true;
     else status="Cannot start game. Use Homebrew Menu with NRO loading.";
 }

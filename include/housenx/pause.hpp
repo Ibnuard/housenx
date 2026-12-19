@@ -9,22 +9,21 @@
 namespace housenx {
 constexpr const char *launcher="sdmc:/switch/HouseNX/HouseNX.nro";
 constexpr u64 chord=HidNpadButton_Plus|HidNpadButton_Minus;
+// Keep Quit for source compatibility with ports built against the first header.
+// Physical shortcuts only return Play or Pause. The menu owns the exit decision.
 enum class Command { Play, Pause, Quit };
 
-// Defer a solo + until release so pressing + a frame before - cannot quit.
+// Treat an isolated + release as Pause too. The two buttons may arrive
+// on different polls without ever overlapping.
 // Hold mapped - briefly for the other order. Replay a short solo tap once.
 struct Shortcut {
     bool plus=false,minus=false;
     u32 since=0;
     Command read(u64 &down,u64 &held,u32 ms) {
-        if((held&chord)==chord) {
+        if(down&HidNpadButton_Plus)plus=true;
+        if((held&chord)==chord || (plus && !(held&HidNpadButton_Plus))) {
             plus=minus=false;
             return Command::Pause;
-        }
-        if(down&HidNpadButton_Plus)plus=true;
-        if(plus && !(held&HidNpadButton_Plus)) {
-            plus=false;
-            return Command::Quit;
         }
         if(down&HidNpadButton_Minus) {minus=true;since=ms;}
         if(minus) {
