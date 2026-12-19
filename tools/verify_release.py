@@ -8,15 +8,21 @@ import zipfile
 from pack import meta
 from release_version import parse, select
 
-def verify(version):
+def verify(version,with_forwarder=False):
     folder=Path("dist/public")
     data=(folder/"HouseNX.nro").read_bytes()
     assert meta(data)==("HouseNX",version), "Wrong launcher version"
     with zipfile.ZipFile(folder/"HouseNX-Launcher.zip") as archive:
         assert archive.namelist()==["switch/HouseNX/HouseNX.nro"]
         assert archive.read(archive.namelist()[0])==data
+    names=["HouseNX.nro","HouseNX-Launcher.zip"]
+    if with_forwarder:
+        from forwarder import NSP, verify_stage, verify_nsp
+        verify_stage(version)
+        verify_nsp((folder/NSP).read_bytes(), version)
+        names.append(NSP)
     expected="".join(hashlib.sha256((folder/name).read_bytes()).hexdigest()+"  "+name+"\n"
-                     for name in ["HouseNX.nro","HouseNX-Launcher.zip"])
+                     for name in names)
     assert (folder/"SHA256SUMS").read_text()==expected
     header=(Path("build/public/nx")/"hn_server.hpp").read_text()
     assert 'char serverBase[] = "";' in header
@@ -50,4 +56,4 @@ if __name__=="__main__":
     if not __debug__:raise SystemExit("Verification requires Python assertions")
     version=sys.argv[1] if len(sys.argv)>1 else Path("VERSION").read_text().strip()
     parse(version)
-    verify(version)
+    verify(version,with_forwarder="--with-forwarder" in sys.argv)

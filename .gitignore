@@ -12,6 +12,13 @@
 .env.*
 *.ini
 *.nro
+*.nsp
+*.nca
+*.npdm
+*.keys
+keys.txt
+keys.dat
+hacbrewpack_*/
 *.nso
 *.nacp
 *.elf

@@ -11,8 +11,14 @@ A native Nintendo Switch homebrew launcher for **GameHouse games you recompile y
 ## Install
 
 1. Extract [HouseNX-Launcher.zip](https://github.com/Ibnuard/housenx/releases/latest/download/HouseNX-Launcher.zip) at the root of your SD card. Check that `/switch/HouseNX/HouseNX.nro` exists.
-2. Start HouseNX from a homebrew menu that supports chainloading via `envSetNextLoad`.
+2. Start HouseNX from a homebrew menu that supports `envSetNextLoad`, or install the optional [HouseNX-Forwarder.nsp](https://github.com/Ibnuard/housenx/releases/latest/download/HouseNX-Forwarder.nsp) on a setup that supports homebrew NSPs.
 3. Add your own library using the steps below. To update HouseNX later, replace just `HouseNX.nro`. Keep your catalog, profiles and saves.
+
+### HOME menu shortcut
+
+The forwarder opens `/switch/HouseNX/HouseNX.nro` on the SD card. Install the NRO first and keep that exact path. The shortcut contains the loader and HouseNX icon only. You can update the launcher by replacing the NRO without reinstalling the shortcut. Its HOME menu version reflects the forwarder build you installed.
+
+The stable title ID is `054635818CF73000`. If another title already uses that ID, keep using the homebrew menu. See the [forwarder build notes](docs/FORWARDER.md) for sources, build steps and verification.
 
 ## Add your own games
 
@@ -79,17 +85,18 @@ python3 tools/build.py nx --public
 python3 tools/verify_release.py
 ```
 
-The three public files are in `dist/public/`. The `--public` build ignores local server settings and libraries. To reproduce the CI build on Linux with Docker, run `bash tools/ci-build.sh "$(cat VERSION)"`.
+The NRO, ZIP and checksum file are in `dist/public/`. The `--public` build ignores local server settings and libraries. To reproduce the CI build on Linux with Docker, run `bash tools/ci-build.sh "$(cat VERSION)"`.
 
 ## Releases
 
-[Verify launcher](.github/workflows/check.yml) builds and checks pull requests into `main`. Every merged pull request into `main` starts [Release launcher](.github/workflows/release.yml). The workflow builds the merged commit, checks its contents, and publishes a tag and a **HouseNX vX.Y.Z** release marked **Latest** with three files.
+[Verify launcher](.github/workflows/check.yml) builds and checks pull requests into `main`. Every merged pull request into `main` starts [Release launcher](.github/workflows/release.yml). The workflow builds the merged commit, checks its contents, and publishes a tag and a **HouseNX vX.Y.Z** release marked **Latest** with four files.
 
 | File | Purpose |
 | --- | --- |
 | `HouseNX-Launcher.zip` | SD card installation, containing only the launcher NRO |
 | `HouseNX.nro` | Standalone launcher update |
-| `SHA256SUMS` | SHA-256 checksums of both downloads |
+| `HouseNX-Forwarder.nsp` | Optional HOME menu shortcut for the launcher on SD |
+| `SHA256SUMS` | SHA-256 checksums of all three downloads |
 
 The first release uses [VERSION](VERSION). Subsequent merges increment the patch number automatically. Raise `VERSION` above the latest tag to start a new minor or major version. A rerun reuses the tag on that commit. Direct pushes and unmerged pull requests do not publish releases.
 
