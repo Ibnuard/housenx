@@ -2,11 +2,11 @@
 
 # HouseNX
 
-A native Nintendo Switch homebrew launcher for your own games. Browse a local library, open a game in one press, and set controller profiles for compatible ports.
+A native Nintendo Switch homebrew launcher for **GameHouse games you recompile yourself**. Browse your GameHouse library, launch a port, and set up global or per-game controls.
 
-[**Download the launcher**](https://github.com/Ibnuard/housenx/releases/latest/download/HouseNX-Launcher.zip) · [**Recompile your own game**](docs/PROMPT-RECOMP.md) · [Releases](https://github.com/Ibnuard/housenx/releases)
+[**Download the launcher**](https://github.com/Ibnuard/housenx/releases/latest/download/HouseNX-Launcher.zip) · [**Recompile your GameHouse game**](docs/PROMPT-RECOMP.md) · [Releases](https://github.com/Ibnuard/housenx/releases)
 
-**The public build starts with an empty library.** It works offline and has no preset game server or login. No games, game assets, catalog, or recompiler are included. HouseNX launches native Switch `.nro` files. Converting a PC game is a separate project and depends on the game.
+**The public build starts with an empty library.** It works offline and has no preset game server or login. No games, game assets, catalog, or recompiler are included. HouseNX launches native Switch `.nro` files. Each GameHouse PC title needs its own compatible port. HouseNX is an independent homebrew project unaffiliated with GameHouse.
 
 ## Install
 
@@ -16,9 +16,15 @@ A native Nintendo Switch homebrew launcher for your own games. Browse a local li
 
 ## Add your own games
 
-**Starting from a PC game?** The [copyable porting prompt in English and Indonesian](docs/PROMPT-RECOMP.md) walks an agent through feasibility, native compilation, controls and testing. Only use software and assets you have the right to port.
+**Starting from a GameHouse PC installation?** The [copyable porting prompt in English and Indonesian](docs/PROMPT-RECOMP.md) walks an agent through feasibility, native compilation, controls and testing. Only use software and assets you have the right to port.
 
-**Already have a Switch build?** Use Python 3 from the root of a local checkout. Create an ignored `library/` directory, put your self-contained `mygame.nro` there, and save the following as `library/games.json`.
+**Already have a compatible NRO?** Copy it to `/switch/HouseNX/games/mygame/mygame.nro` or drop `mygame.nro` directly into `/switch/HouseNX/games/`. Replace `mygame` with the port’s ID. Open HouseNX or press **X** on Games. The launcher reads the title and version from the NRO. No catalog is required for manual installs. If both layouts exist, the copy in the game’s own folder wins.
+
+**Upgrading from the old layout?** Back up your SD card first. For a matching title in the local catalog, HouseNX moves `/switch/<id>/<id>.nro` into `HouseNX/games/<id>/` if the destination is unused. Original saves and settings stay where older ports expect them. Updated ports should import their own legacy files on first run. Keep your backups until you have confirmed your progress in the new build.
+
+### Optional library ZIP with artwork
+
+Use Python 3 from the root of a local checkout. Create an ignored `library/` directory, put your self-contained `mygame.nro` there, and save the following as `library/games.json`.
 
 ```json
 [
@@ -30,7 +36,7 @@ A native Nintendo Switch homebrew launcher for your own games. Browse a local li
 python3 tools/pack.py --library library/games.json
 ```
 
-Extract **`dist/HouseNX-Library.zip`** at the SD card root alongside the launcher. The packer writes `/switch/HouseNX/catalog.json` and `/switch/mygame/mygame.nro`. Open HouseNX or press **X** on the Games tab to reload. HouseNX uses the catalog to find games. Copying a standalone NRO to the SD card will not register it.
+Extract **`dist/HouseNX-Library.zip`** at the SD card root alongside the launcher. The packer writes `/switch/HouseNX/catalog.json` and `/switch/HouseNX/games/mygame/mygame.nro`. Open HouseNX or press **X** on the Games tab to reload. The catalog adds artwork and metadata to matching IDs. Additional manual installs remain visible.
 
 - Keep all titles in one manifest. Each pack creates a complete replacement catalog for 1–100 games. Back up the previous library before replacing it.
 - Paths are relative to the manifest. Use a unique, stable ID of 1–40 lowercase letters, digits, underscores or hyphens. The ID `housenx` is reserved.
@@ -56,6 +62,12 @@ In **Settings → Button mapping**, start with **Global**. Choose **Add Game** o
 
 Profiles apply to games that implement the [HouseNX input format](src/controls.hpp). The launcher does not intercept another application's input. See the [integration example](docs/PROMPT-RECOMP.md#controller-integration).
 
+### Pause inside a GameHouse port
+
+Press **+ and − together** in a port with the [pause menu integration](docs/PROMPT-RECOMP.md#in-game-pause-menu). Choose **Resume** with A or press B to continue. **Back to Launcher** uses the game’s normal exit path and returns to `/switch/HouseNX/HouseNX.nro`. If the launcher cannot be loaded, the menu stays open so you can resume.
+
+The game runs in its own process. Older ports need to be rebuilt with this feature. Updating HouseNX alone cannot add a pause menu to a running game.
+
 ## Build the public launcher
 
 Install Python 3 and devkitPro with devkitA64, libnx, Switch tools, Switch curl and zlib. Set `DEVKITPRO` to its installation directory. Run these commands from the repository root. On Windows, use `python` if needed.
@@ -69,7 +81,7 @@ The three public files are in `dist/public/`. The `--public` build ignores local
 
 ## Releases
 
-[Verify launcher](.github/workflows/check.yml) builds and checks pull requests into `main`. Every merged pull request into `main` starts [Release launcher](.github/workflows/release.yml). The workflow builds the merged commit, checks its contents, and publishes a tag and three files.
+[Verify launcher](.github/workflows/check.yml) builds and checks pull requests into `main`. Every merged pull request into `main` starts [Release launcher](.github/workflows/release.yml). The workflow builds the merged commit, checks its contents, and publishes a tag and a **HouseNX vX.Y.Z** release marked **Latest** with three files.
 
 | File | Purpose |
 | --- | --- |

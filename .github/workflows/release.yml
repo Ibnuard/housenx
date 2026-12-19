@@ -110,6 +110,6 @@ jobs:
             echo "$tag already exists for this commit"
             exit 0
           fi
-          gh release create "$tag" --target "$COMMIT" --title "HouseNX $tag" \
-            --notes "Extract HouseNX-Launcher.zip at the root of your SD card. This release contains only the launcher. Bring your own native Switch homebrew games. See the [setup guide](https://github.com/$GH_REPO/blob/$tag/README.md)." \
+          gh release create "$tag" --target "$COMMIT" --title "HouseNX $tag" --latest \
+            --notes "Extract HouseNX-Launcher.zip at the root of your SD card. This release contains only the launcher. Add your own recompiled GameHouse ports to /switch/HouseNX/games/. See the [setup guide](https://github.com/$GH_REPO/blob/$tag/README.md)." \
             HouseNX.nro HouseNX-Launcher.zip SHA256SUMS

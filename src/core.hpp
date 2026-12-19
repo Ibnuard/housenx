@@ -22,6 +22,7 @@ const string root="switch/";
 const string assets="assets/";
 #endif
 const string home=root+"HouseNX/";
+const string gamesDir=home+"games/";
 struct Config {
     string base=serverBase;
     bool check=true, automatic=false;
@@ -32,7 +33,8 @@ struct Config {
 struct Game {
     string id,title,genre,description,year,version,digest,art,installed;
     size_t bytes=0;
-    string directory() const {return root+id+"/";}
+    bool flat=false;
+    string directory() const {return flat?gamesDir:gamesDir+id+"/";}
     string path() const {return directory()+id+".nro";}
     string cover() const {return home+"art/"+art+".png";}
     string remote() const {return "games/"+id+"/"+version+".nro";}

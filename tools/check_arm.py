@@ -37,7 +37,7 @@ adding="add-game" in sys.argv
 mapping="mapping" in sys.argv or adding
 filename="arm64-add-game" if adding else "arm64-mapping" if mapping else "arm64-installed" if installed else "arm64-settings" if settings else "arm64"
 if installed:
-    files['sdmc:/switch/fixture/fixture.nro']=site['games/fixture/0.1.2.nro']
+    files['sdmc:/switch/HouseNX/games/fixture/fixture.nro']=site['games/fixture/0.1.2.nro']
 with (build/'nx/HouseNX.elf').open('rb') as file:
     elf=ELFFile(file)
     sy={s.name:s['st_value'] for s in elf.get_section_by_name('.symtab').iter_symbols()}
@@ -130,7 +130,7 @@ def pad(addr,*args):
 def launch(path,argv,*args):
     global done
     assert installed and painted
-    assert string(path)==string(argv)=='sdmc:/switch/fixture/fixture.nro'
+    assert string(path)==string(argv)=='sdmc:/switch/HouseNX/games/fixture/fixture.nro'
     print("ARM64 passed the installed game path to envSetNextLoad")
     done=True
     u.emu_stop()

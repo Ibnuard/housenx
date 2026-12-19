@@ -37,16 +37,13 @@ void App::sync(int single) {
         string id=current()?current()->id:"";
         vector<Game> local;
         readLibrary(local);
-        bool loaded=!local.empty();
-        if(loaded) {
-            games.swap(local);
-            clearArt();
-            index=0;
-            for(int i=0;i<int(games.size());++i)if(games[i].id==id)index=i;
-            focusLibrary=false;
-        }
+        games.swap(local);
+        clearArt();
+        index=0;
+        for(int i=0;i<int(games.size());++i)if(games[i].id==id)index=i;
+        focusLibrary=false;
         status=single>=0?"Check the game file on your SD card.":
-            games.empty()?"No catalog on SD.":!loaded?"Using the last local catalog.":"Library reloaded.";
+            games.empty()?"No games found in /switch/HouseNX/games/.":"Library reloaded.";
         return;
     }
     if(!cfg.valid()) {status="Invalid catalog address.";return;}

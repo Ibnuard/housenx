@@ -1,5 +1,6 @@
 #include "core.hpp"
 #include <sys/stat.h>
+#include <dirent.h>
 #include <cerrno>
 #include <cstdlib>
 #include <sstream>
@@ -22,6 +23,7 @@ void recover(const string &p) {
 void initPaths() {
     mkdir(root.c_str(),0777);
     mkdir(home.c_str(),0777);
+    mkdir(gamesDir.c_str(),0777);
     mkdir((home+"art").c_str(),0777);
     mkdir((home+"controls").c_str(),0777);
     recover(home+"config.ini");
@@ -113,7 +115,12 @@ static std::array<int,3> semver(const string &s) {
 bool Game::update() const {
     return !installed.empty() && !conflict() && semver(installed)<semver(version);
 }
-static string versionOf(const string &p,const string &title) {
+static bool validId(const string &id) {
+    return !id.empty() && id!="housenx" && id.size()<=40 &&
+           id.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789-_")==string::npos;
+}
+// Only inspect the NRO asset header and NACP, never load a game into RAM to list it.
+static string versionOf(const string &p,const string &title,Game *local=nullptr) {
     FILE *f=fopen(p.c_str(),"rb");
     if (!f) return {};
     auto get=[&](long offset,void *dst,size_t n) {
@@ -122,12 +129,16 @@ static string versionOf(const string &p,const string &title) {
     char tag[4],name[513]{},version[17]{};
     uint32_t size=0;
     uint64_t off=0,len=0;
-    bool ok=get(16,tag,4) && !memcmp(tag,"NRO0",4) && get(24,&size,4) &&
+    long bytes=!fseek(f,0,SEEK_END)?ftell(f):-1;
+    bool ok=bytes>=128 && bytes<=512*1024*1024 && get(16,tag,4) && !memcmp(tag,"NRO0",4) && get(24,&size,4) &&
         size>=128 && size<512*1024*1024 && get(size,tag,4) && !memcmp(tag,"ASET",4) &&
         get(size+24,&off,8) && off>=56 && off<16*1024*1024 && get(size+32,&len,8) &&
-        len>=0x3070 && get(size+off,name,512) && get(size+off+0x3060,version,16);
+        len>=0x3070 && size+off<=uint64_t(bytes) && len<=uint64_t(bytes)-size-off &&
+        get(size+off,name,512) && get(size+off+0x3060,version,16);
     fclose(f);
-    if (!ok || title!=name || semver(version)[0]<0) return "?";
+    if (!ok || !*name || !clean(name,60) || !strcmp(name,"HouseNX") ||
+        (!title.empty() && title!=name) || strlen(version)>15 || semver(version)[0]<0) return "?";
+    if(local) {local->title=name;local->bytes=size_t(bytes);}
     return version;
 }
 void Game::inspect() {
@@ -168,8 +179,7 @@ bool parseCatalog(const string &s,vector<Game> &out) {
         double n=v.get("bytes").get<double>();
         if (!(n>=128 && n<=512*1024*1024) || size_t(n)!=n) return false;
         g.bytes=size_t(n);
-        if (g.id.empty() || g.id=="housenx" || g.id.size()>40 ||
-            g.id.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789-_")!=string::npos ||
+        if (!validId(g.id) ||
             g.title.empty() || !clean(g.title,60) || !clean(g.genre,28) || !clean(g.year,4) ||
             !clean(g.description,240) || semver(g.version)[0]<0 || !isHash(g.digest) ||
             (!g.art.empty() && !isHash(g.art))) return false;
@@ -180,9 +190,54 @@ bool parseCatalog(const string &s,vector<Game> &out) {
     out.swap(next);
     return true;
 }
+static void scanGames(vector<Game> &games) {
+    // Keep catalog order. Nested installs win over standalone files of the same ID.
+    for(auto &g:games) {
+        g.inspect();
+        if(g.installed.empty() && exists(gamesDir+g.id+".nro")) {
+            g.flat=true;
+            g.inspect();
+        }
+    }
+    auto dir=opendir(gamesDir.c_str());
+    if(!dir)return;
+    const size_t catalogCount=games.size();
+    while(auto entry=readdir(dir)) {
+        string name=entry->d_name;
+        Game g;
+        g.flat=name.size()>4 && name.compare(name.size()-4,4,".nro")==0;
+        g.id=g.flat?name.substr(0,name.size()-4):name;
+        if(!validId(g.id))continue;
+        if(std::any_of(games.begin(),games.end(),[&](const Game &item){return item.id==g.id;}))continue;
+        if(g.flat && exists(gamesDir+g.id+"/"+name))continue;
+        if(!g.flat)recover(g.path());
+        g.version=versionOf(g.path(),"",&g);
+        if(g.version.empty() || g.version=="?")continue;
+        g.installed=g.version;
+        games.push_back(std::move(g));
+        if(games.size()>=catalogCount+100)break;
+    }
+    closedir(dir);
+    std::sort(games.begin()+catalogCount,games.end(),[](const Game &a,const Game &b){
+        return a.title==b.title?a.id<b.id:a.title<b.title;
+    });
+}
 void readLibrary(vector<Game> &games) {
-    parseCatalog(readText(home+"catalog.json"),games);
-    for(auto &g:games) g.inspect();
+    vector<Game> next;
+    parseCatalog(readText(home+"catalog.json"),next);
+    // Move only a recognized legacy NRO. Older builds still read their old saves.
+    // Updated game runtimes import their own data, preserving the originals.
+    for(const auto &g:next) {
+        if(exists(g.directory()) || exists(gamesDir+g.id+".nro"))continue;
+        string old=root+g.id+"/"+g.id+".nro";
+        string ver=versionOf(old,g.title);
+        if(ver.empty() || ver=="?")continue;
+        string dest=gamesDir+g.id;
+        if(mkdir(dest.c_str(),0777)==0 && std::rename(old.c_str(),g.path().c_str()))
+            std::remove(dest.c_str());  // Only the empty directory we just created.
+    }
+    scanGames(next);
+    games.swap(next);
 }
 
 static string hashFile(const string &p) {
@@ -295,7 +350,6 @@ bool refresh(const Config &cfg,vector<Game> &games,Transfer &task,string &messag
     bool missing=false;
     for(auto &g:next) {
         if (task.cancel) {message="Sync cancelled.";return false;}
-        g.inspect();
         if (g.art.empty() || hashFile(g.cover())==g.art) continue;
         string tmpArt=g.cover()+".tmp";
         string reason;
@@ -304,6 +358,7 @@ bool refresh(const Config &cfg,vector<Game> &games,Transfer &task,string &messag
     }
     if (task.cancel) {message="Sync cancelled.";return false;}
     if (!commit(tmp,home+"catalog.json")) {message="Could not save catalog.";return false;}
+    scanGames(next);
     games.swap(next);
     message=missing?"Catalog synced. Some art is missing.":"Library synced.";
     return true;
@@ -312,6 +367,7 @@ bool install(const Config &cfg,Game &g,Transfer &task,string &message) {
     g.inspect();
     if (g.conflict()) {message="Another file uses this install path.";return false;}
     if (!g.installed.empty() && !g.update()) {message="Latest version already installed.";return true;}
+    if(g.digest.empty()) {message="Copy the game back to the games folder.";return false;}
     mkdir(g.directory().c_str(),0777);
     string part=g.path()+"."+g.digest.substr(0,16)+".part";
     task.stage=3;
