@@ -57,6 +57,7 @@ with zipfile.ZipFile(folder/'HouseNX-Launcher.zip') as z:
     launcher=z.read(z.namelist()[0])
     assert meta(launcher)[0]=='HouseNX'
     assert b'HN_TEST_BASE' not in launcher and b'Server URL' not in launcher
+    assert b'Missing file' not in launcher
     if not public and server_url():assert server_url().encode() in launcher
 catalog=site['/personal/catalog.json']
 entry=json.loads(catalog)['games'][0]
@@ -132,11 +133,39 @@ with TemporaryDirectory(dir='build') as folder:
     assert (app/'controls/fixture.ini').read_text().splitlines()[1:]==['A=W','Y=Keyboard']
     print('Verified controller profiles, overrides and reset')
     print('Verified install, controller actions, touch, launch path and reinstallation guard')
+    # Reopen with cached metadata but no executable. Leftover saves or folders
+    # do not count as an install. A on an online listing must download again.
+    profile=app/'controls/fixture.ini'
+    previous_profile=profile.read_bytes()
+    target.unlink()
+    listing=run('endpoint')
+    if public or not server_url():
+        assert 'fixture installed=' not in listing
+        assert 'No games found' in run('play',5)
+    else:
+        assert 'fixture installed= update=0' in listing
+    configure(auto=1)
+    assert 'updates installed' not in run('sync') and not target.exists()
+    assert 'installed=0.1.2' in run('download')
+    assert target.read_bytes()==sample and save.read_bytes()==b'save sentinel'
+    assert profile.read_bytes()==previous_profile
+    assert 'LAUNCH switch/HouseNX/games/fixture/fixture.nro' in run('play')
+    target.parent.rename(tmp/'removed-install')
+    assert 'installed=0.1.2' in run('download-detail')
+    assert target.read_bytes()==sample and profile.read_bytes()==previous_profile
+    assert (app/'catalog.json').read_bytes()==catalog
+    (tmp/'removed-install'/save.name).rename(save)
+    print('Verified uninstall on reopen, redownload from Home and Details, retained saves and mappings')
     old=bytearray(sample)
     import struct
     n=struct.unpack_from('<I',old,24)[0]
     start=n+struct.unpack_from('<Q',old,n+24)[0]+0x3060
     old[start:start+16]=b"0.0.1".ljust(16,b'\0')
+    newer=bytearray(sample)
+    newer[start:start+16]=b"1.0.0".ljust(16,b'\0')
+    target.write_bytes(newer)
+    assert 'installed=1.0.0 update=0 shown=1.0.0' in run('sync')
+    assert target.read_bytes()==newer
     target.write_bytes(old)
     site[file]=sample[:-1]+bytes([sample[-1]^1])
     assert 'check failed' in run('install',4)

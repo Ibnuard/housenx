@@ -53,6 +53,7 @@ struct App {
     int listStart() const {return std::max(0,std::min(index-2,int(games.size())-5));}
     int railStart() const {return std::max(0,std::min(index-2,int(games.size())-10));}
     void load();
+    void reloadLocal();
     void sync(int single=-1);
     void poll();
     void action();

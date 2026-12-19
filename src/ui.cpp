@@ -302,7 +302,7 @@ void header(const App &app) {
     if(app.tab!=Settings)box(app.tab==Home?325:app.tab==Library?435:554,71,32,3,1,mint);
     // Digital clock and local library indicator.
     right(1217,57,21,app.clockText,fg,true);
-    if(!serverBase[0])return;
+    if(!app.cfg.valid())return;
     // Cloud indicates server sync, independent of Wi-Fi signal strength.
     Color c=app.online?mint:fg;
     circle(1121,51,7,c);circle(1129,47,10,c);circle(1137,51,7,c);
@@ -342,11 +342,14 @@ void footer(const App &app) {
         keycap(xs[i],682,letters[i]);text(xs[i]+22,688,17,labels[i],fg);
     }
 }
-string actionText(const Game &g,bool detail=false) {
-    if(g.conflict())return "Conflict";
-    if(g.installed.empty())return serverBase[0]?"Download":"Missing file";
-    if(serverBase[0] && detail && g.update())return "Update";
-    return "Play";
+string actionText(GameAction action) {
+    switch(action) {
+        case GameAction::Play:return "Play";
+        case GameAction::Download:return "Download";
+        case GameAction::Update:return "Update";
+        case GameAction::Conflict:return "Conflict";
+        default:return "Reload library";
+    }
 }
 void primary(int x,int y,int w,const string &s) {
     box(x,y,w,55,28,fg);
@@ -375,7 +378,7 @@ void homePage(const App &app) {
             auto &a=art(entry);
             if(a.data) sprite(a,x+side/12,y+side/12,side-2*(side/12));
             else center(x+side/2,y+side*2/3,side/2,entry.title.substr(0,1),fg,true);
-            if(serverBase[0] && entry.update())circle(x+side-10,y+9,6,mint);
+            if(entry.action(app.cfg,true)==GameAction::Update)circle(x+side-10,y+9,6,mint);
         } else grid(x+side/2,y+side/2,active?16:13,active?mint:sub);
         if(active) text(x+side+22,217,17,fit(i==n?"Game library":g.title,1217-x-side-22,17),sub);
         pos+=side+17;
@@ -390,7 +393,7 @@ void homePage(const App &app) {
     string kind=g.genre.empty()?"Game":g.genre;
     for(auto &ch:kind)ch=char(std::toupper((unsigned char)ch));
     int at=65+text(65,332,15,kind,mint,true,true,2);
-    for (auto entry:{g.year,"v"+g.version,formatBytes(g.bytes)}) {
+    for (auto entry:{g.year,"v"+g.displayVersion(),formatBytes(g.displayBytes())}) {
         if(entry.empty())continue;
         circle(at+16,326,2,sub);
         at+=32+text(at+32,332,16,entry,sub);
@@ -399,9 +402,9 @@ void homePage(const App &app) {
     while(size>30 && width(size,g.title,true)>650)size-=2;
     text(61,410,size,fit(g.title,660,size,true),fg,true,true,-1.8f);
     paragraph(65,451,536,19,27,2,g.description,rgb(0xc6d2df));
-    primary(63,505,235,actionText(g));
+    primary(63,505,235,actionText(g.action(app.cfg)));
     circle(351,532,29,fg);circle(351,532,28,rgb(0x293745));
-    if(serverBase[0] && g.update())arrow(351,532,mint);
+    if(g.action(app.cfg,true)==GameAction::Update)arrow(351,532,mint);
     else for(int i:{-9,0,9})circle(351+i,532,3,fg);
 }
 void library(const App &app) {
@@ -416,11 +419,11 @@ void library(const App &app) {
         thumb(g,76,y+9,114,64,8);
         text(211,y+35,22,fit(g.title,508,22,true),fg,true);
         text(211,y+60,16,g.genre+"    /    "+g.year,sub);
-        string state=g.conflict()?"Path conflict":g.installed.empty()?"Not installed":serverBase[0] && g.update()?"Update available":"Installed";
+        string state=g.conflict()?"Path conflict":g.installed.empty()?"Not installed":g.action(app.cfg,true)==GameAction::Update?"Update available":"Installed";
         text(755,y+34,17,state,g.installed.empty()?sub:mint,true);
-        text(755,y+59,15,"v"+g.version+"    /    "+formatBytes(g.bytes),muted);
+        text(755,y+59,15,"v"+g.displayVersion()+"    /    "+formatBytes(g.displayBytes()),muted);
         box(1032,y+18,161,46,23,focus?mint:lineC);
-        center(1112,y+48,17,actionText(g),focus?dark:fg,true);
+        center(1112,y+48,17,actionText(g.action(app.cfg)),focus?dark:fg,true);
     }
 }
 void settings(const App &app) {
@@ -576,9 +579,12 @@ void overlay(const App &app) {
         text(361,211,15,"GAME DETAILS",mint,true,true,2);
         text(359,263,32,fit(g.title,550,32,true),fg,true);
         paragraph(360,303,559,18,24,3,g.description,sub);
-        text(360,393,17,"v"+g.version+"    /    "+formatBytes(g.bytes)+"    /    "+
-            (g.conflict()?"Path conflict":g.installed.empty()?"Not installed":"Installed v"+g.installed),mint,true);
-        primary(359,445,238,actionText(g,true));
+        bool update=g.action(app.cfg,true)==GameAction::Update;
+        string state=g.conflict()?"Path conflict":g.installed.empty()?"Not installed":
+                     update?"Installed v"+g.installed:"Installed";
+        text(360,393,17,"v"+(update?g.version:g.displayVersion())+"    /    "+
+            formatBytes(update?g.bytes:g.displayBytes())+"    /    "+state,mint,true);
+        primary(359,445,238,actionText(g.action(app.cfg,true)));
         keycap(811,472,"B");text(832,478,17,"Back",sub);
     } else {
         const auto &task=app.job.task;

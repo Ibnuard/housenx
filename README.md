@@ -22,6 +22,8 @@ A native Nintendo Switch homebrew launcher for **GameHouse games you recompile y
 
 **Upgrading from the old layout?** Back up your SD card first. For a matching title in the local catalog, HouseNX moves `/switch/<id>/<id>.nro` into `HouseNX/games/<id>/` if the destination is unused. Original saves and settings stay where older ports expect them. Updated ports should import their own legacy files on first run. Keep your backups until you have confirmed your progress in the new build.
 
+**Removing a game?** Delete just its NRO, then reopen HouseNX or press **X**. Keep the save files in the game folder. The offline launcher hides removed titles even when their catalog entries remain. A build configured with a server offers **Download** again for titles in its catalog. Auto-update skips uninstalled games. Copying a manual NRO back restores its listing.
+
 ### Optional library ZIP with artwork
 
 Use Python 3 from the root of a local checkout. Create an ignored `library/` directory, put your self-contained `mygame.nro` there, and save the following as `library/games.json`.
@@ -64,7 +66,7 @@ Profiles apply to games that implement the [HouseNX input format](src/controls.h
 
 ### Pause inside a GameHouse port
 
-Press **+ and − together** in a port with the [pause menu integration](docs/PROMPT-RECOMP.md#in-game-pause-menu). Choose **Resume** with A or press B to continue. **Back to Launcher** uses the game’s normal exit path and returns to `/switch/HouseNX/HouseNX.nro`. If the launcher cannot be loaded, the menu stays open so you can resume.
+Press **+ and − together** in a port with the [pause menu integration](docs/PROMPT-RECOMP.md#in-game-pause-menu). In updated ports, releasing **+** alone also pauses the game if the buttons arrive on separate frames. Choose **Resume** with A or press B to continue. **Back to Launcher** uses the game’s normal exit path and returns to `/switch/HouseNX/HouseNX.nro`. If the launcher cannot be loaded, the menu stays open so you can resume.
 
 The game runs in its own process. Older ports need to be rebuilt with this feature. Updating HouseNX alone cannot add a pause menu to a running game.
 

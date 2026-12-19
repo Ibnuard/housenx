@@ -30,16 +30,20 @@ struct Config {
     bool save() const;
     void load();
 };
+enum class GameAction { Play, Download, Update, Conflict, Removed };
 struct Game {
     string id,title,genre,description,year,version,digest,art,installed;
-    size_t bytes=0;
+    size_t bytes=0,installedBytes=0;
     bool flat=false;
     string directory() const {return flat?gamesDir:gamesDir+id+"/";}
     string path() const {return directory()+id+".nro";}
     string cover() const {return home+"art/"+art+".png";}
     string remote() const {return "games/"+id+"/"+version+".nro";}
     bool update() const;
+    GameAction action(const Config &cfg,bool detail=false) const;
     bool conflict() const {return installed=="?";}
+    const string &displayVersion() const {return installedBytes?installed:version;}
+    size_t displayBytes() const {return installedBytes?installedBytes:bytes;}
     void inspect();
 };
 struct Transfer {
@@ -57,7 +61,7 @@ Bytes readAll(const string &path,size_t limit);
 string readText(const string &path);
 string formatBytes(uint64_t n);
 bool parseCatalog(const string &s,vector<Game> &out);
-void readLibrary(vector<Game> &games);
+void readLibrary(const Config &cfg,vector<Game> &games);
 bool refresh(const Config &cfg,vector<Game> &games,Transfer &task,string &message);
 bool install(const Config &cfg,Game &g,Transfer &task,string &message);
 bool netStart();
