@@ -50,6 +50,7 @@ jobs:
   build:
     needs: verify-merge
     if: needs.verify-merge.outputs.publish == 'true'
+    environment: housenx-forwarder
     runs-on: ubuntu-latest
     timeout-minutes: 20
     outputs:
@@ -73,12 +74,21 @@ jobs:
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: bash tools/ci-build.sh "$VERSION"
+      - name: Build the pinned host packer
+        run: bash tools/build-hacbrewpack.sh
+      - name: Package and verify the HOME menu forwarder
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          HACBREW_HEADER_KEY: ${{ secrets.HACBREW_HEADER_KEY }}
+          HACBREW_KEY_AREA_APPLICATION_00: ${{ secrets.HACBREW_KEY_AREA_APPLICATION_00 }}
+        run: bash tools/ci-build.sh "$VERSION" package
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: launcher
           path: |
             dist/public/HouseNX.nro
             dist/public/HouseNX-Launcher.zip
+            dist/public/HouseNX-Forwarder.nsp
             dist/public/SHA256SUMS
           if-no-files-found: error
           retention-days: 3
@@ -111,5 +121,5 @@ jobs:
             exit 0
           fi
           gh release create "$tag" --target "$COMMIT" --title "HouseNX $tag" --latest \
-            --notes "Extract HouseNX-Launcher.zip at the root of your SD card. This release contains only the launcher. Add your own recompiled GameHouse ports to /switch/HouseNX/games/. See the [setup guide](https://github.com/$GH_REPO/blob/$tag/README.md)." \
-            HouseNX.nro HouseNX-Launcher.zip SHA256SUMS
+            --notes "Extract HouseNX-Launcher.zip at the root of your SD card. The optional HouseNX-Forwarder.nsp opens /switch/HouseNX/HouseNX.nro from HOME. Keep the NRO on SD when using the shortcut. No games included. See the [setup guide](https://github.com/$GH_REPO/blob/$tag/README.md)." \
+            HouseNX.nro HouseNX-Launcher.zip HouseNX-Forwarder.nsp SHA256SUMS
