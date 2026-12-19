@@ -1,0 +1,83 @@
+name: Release launcher
+
+on:
+  pull_request_target:
+    branches: [main]
+    types: [closed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: housenx-release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: >-
+      (github.event_name == 'pull_request_target' && github.event.pull_request.merged == true) ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      commit: ${{ steps.version.outputs.commit }}
+    steps:
+      # Only build the commit already merged into main, never the pull request head.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Select release version
+        id: version
+        run: |
+          git merge-base --is-ancestor HEAD origin/main
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          version=$(python3 tools/release_version.py)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Build and check the public NRO
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: bash tools/ci-build.sh "$VERSION"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: launcher
+          path: |
+            dist/public/HouseNX.nro
+            dist/public/HouseNX-Launcher.zip
+            dist/public/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 3
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: launcher
+      - name: Tag the merge and publish launcher files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.build.outputs.version }}
+          COMMIT: ${{ needs.build.outputs.commit }}
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^[0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5}$ ]]
+          [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]]
+          sha256sum -c SHA256SUMS
+          tag="v$VERSION"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            test "$(gh api "repos/$GH_REPO/commits/$tag" --jq .sha)" = "$COMMIT"
+            echo "$tag already exists for this commit"
+            exit 0
+          fi
+          gh release create "$tag" --target "$COMMIT" --title "HouseNX $tag" \
+            --notes "Extract HouseNX-Launcher.zip at the root of your SD card. This release contains only the launcher. Bring your own native Switch homebrew games. See the [setup guide](https://github.com/$GH_REPO/blob/$tag/README.md)." \
+            HouseNX.nro HouseNX-Launcher.zip SHA256SUMS
